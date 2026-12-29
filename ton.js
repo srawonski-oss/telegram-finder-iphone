@@ -1,7 +1,7 @@
 // Public records of the TON blockchain through Toncenter, asked straight from this device.
 const API = 'https://toncenter.com/api/v3/'
 export const TELEGRAM = '0:158136239ADB15DD59DF90C641F9EFD312CFEB8664F218F4C3E5FCE9D95E6C07' // shared wallet: only Telegram knows the holder
-const PAGE = 1000, SMALLEST = 125, BATCH = 100, MAX_RANGE = 2000
+const PAGE = 1000, SMALLEST = 125, BATCH = 100, MAX_RANGE = 2000, FRESH = 24e4 // what was read under 4 minutes ago is not read again
 export const cfg = { delay: 1100 }
 export class Stopped extends Error {}
 const sleep = ms => new Promise(r => setTimeout(r, ms))
@@ -56,8 +56,8 @@ export const match = (f, prices = true) => g => {
   const has = (v, w) => !w || v.toLowerCase().includes(w.trim().toLowerCase())
   return has(g.m, f.model) && has(g.b, f.backdrop) && has(g.s, f.symbol) && (!f.from || g.n >= f.from) && (!f.to || g.n <= f.to) && (!prices || (!f.sale && !f.max || g.p != null) && (!f.max || g.p <= f.max))
 }
-async function pages(slug, address, offset, stop, on, signal) {
-  let size = PAGE, first = 0
+async function pages(slug, address, offset, stop, on, signal, most = Infinity) {
+  let size = PAGE, first = 0, n = 0
   for (;;) {
     let d
     try { d = await call('nft/items', { collection_address: address, sort_by_last_transaction_lt: 'true', limit: size, offset }, signal) }
@@ -66,33 +66,38 @@ async function pages(slug, address, offset, stop, on, signal) {
     first ||= Math.max(0, ...lt); offset += got.length
     const reached = stop && lt.some(x => x <= stop), end = got.length < size
     await on(await read(d, slug, address), offset, first, end)
-    if (end || reached) return first
+    if (end || reached || ++n >= most) return first
   }
 }
-/** Brings one collection and the prices of matching gifts up to date. Interrupted reading continues from the same place. */
-export async function update(f, address, on, signal) {
-  const slug = f.collection; let c = await coll(slug), partial = false, seen = 0
-  if (!c.complete && f.to && f.to - (f.from || 1) < MAX_RANGE) {
+/** Brings one collection and the prices of matching gifts up to date. Interrupted reading continues from the same place.
+ *  `most` limits the pages read in one go: the gifts changed last come first, and fresh offers are among them. */
+export async function update(slug, f, address, on, signal, most = Infinity) {
+  let c = await coll(slug), failed = false
+  const range = f.to ? f.to - (f.from || 1) : Infinity, exact = !c.complete && range < (most === Infinity ? MAX_RANGE : BATCH)
+  if (exact) {
     const nums = []; for (let n = f.from || 1; n <= f.to; n++) nums.push(n)
     for (let i = 0; i < nums.length; i += BATCH) {
       const index = await Promise.all(nums.slice(i, i + BATCH).map(n => digest(`${slug}-${n}`)))
       await save(await read(await call('nft/items', { collection_address: address, index, limit: PAGE }, signal), slug, address)); on('read', Math.min(1, (i + BATCH) / nums.length))
     }
   } else try {
-    if (c.newest) { const top = await pages(slug, address, 0, c.newest, async rows => { await save(rows); on('read', null) }, signal); c = { ...c, newest: Math.max(c.newest, top) }; await save([], c) }
-    if (!c.complete) await pages(slug, address, c.depth, 0, async (rows, depth, first, end) => { seen += rows.length; c = { ...c, newest: c.newest || first, depth, complete: end }; await save(rows, c); on('read', null, depth) }, signal)
-  } catch (e) { if (e instanceof Stopped || !(await gifts(slug)).length) throw e; partial = true }
-  const todo = (await gifts(slug)).filter(g => g.sale && match(f, false)(g))
+    if (most !== Infinity && !c.complete && Date.now() - (c.at || 0) > 36e5) c = { ...c, depth: 0, newest: 0 } // a partial reading grew old: start from the freshest again
+    if (c.newest && Date.now() - (c.at || 0) > FRESH) { const top = await pages(slug, address, 0, c.newest, async rows => { await save(rows); on('read', null) }, signal); c = { ...c, newest: Math.max(c.newest, top), at: Date.now() }; await save([], c) }
+    if (!c.complete) await pages(slug, address, c.depth, 0, async (rows, depth, first, end) => { c = { ...c, at: c.newest ? c.at : Date.now(), newest: c.newest || first, depth, complete: end }; await save(rows, c); on('read', null, depth) }, signal, most)
+  } catch (e) { if (e instanceof Stopped || !(await gifts(slug)).length) throw e; failed = true }
+  const todo = (await gifts(slug)).filter(g => g.sale && !(g.p != null && Date.now() - g.t < FRESH) && match(f, false)(g))
   for (let i = 0; i < todo.length; i += 100) {
     const part = todo.slice(i, i + 100), live = new Map((await call('nft/sales', { address: part.map(g => g.sale) }, signal)).nft_sales.filter(x => !x.details?.is_complete).map(x => [x.nft_address, x]))
     for (const g of part) { const x = live.get(g.a), nano = ['full_price', 'last_bid', 'min_bid'].map(k => +(x?.details?.[k] || 0)).find(v => v > 0); g.p = nano ? nano / 1e9 : null; g.k = nano ? x.type : ''; g.t = Date.now() }
     await save(part); on('prices', (i + part.length) / todo.length)
   }
-  return partial
+  return failed || !exact && !c.complete
 }
-export async function find(f) {
-  const all = await gifts(f.collection), top = k => [...new Set(all.map(g => g[k]).filter(Boolean))].sort()
-  return { items: all.filter(match(f)).sort((a, b) => (a.p == null) - (b.p == null) || a.p - b.p || (a.o === TELEGRAM) - (b.o === TELEGRAM) || a.n - b.n), models: top('m'), backdrops: top('b'), symbols: top('s') }
+export const order = (a, b) => (a.p == null) - (b.p == null) || a.p - b.p || (a.o === TELEGRAM) - (b.o === TELEGRAM) || a.n - b.n
+/** Saved gifts of one collection that match. */
+export async function find(slug, f) {
+  const all = await gifts(slug), top = k => [...new Set(all.map(g => g[k]).filter(Boolean))]
+  return { items: all.filter(match(f)), models: top('m'), symbols: top('s') }
 }
 /** Lowest asking prices of similar gifts. The reference uses groups of 10 and more: a few expensive listings prove nothing. */
 export async function estimate(g) {
@@ -107,7 +112,19 @@ export function contacts(records) {
   const all = records.map(r => [/^(\w{4,32})\.t\.me$/.exec(r.domain || '')?.[1], r.on_sale || r.auction]).filter(x => x[0]), trader = all.length > MANY
   return { names: trader ? [] : all.filter(x => !x[1]).map(x => x[0]), total: all.length, trader }
 }
-export const owner = async raw => contacts((await call('dns/records', { owner: raw, limit: 100 })).records)
+const NAMES = '0:80D78A35F955A14B679FAA887FF4CD5BFC0F43B4A4EEA2A7E6927F3701B273C2' // the collection of Telegram usernames
+/** Usernames of up to 50 wallets at once. */
+export async function owners(raws, signal) {
+  const out = {}; let left = raws.slice(0, 50)
+  while (left.length) {
+    const got = (await call('nft/items', { owner_address: left, collection_address: NAMES, limit: 1000 }, signal)).nft_items, by = Object.fromEntries(left.map(o => [o, []]))
+    for (const x of got) by[x.real_owner || x.owner_address]?.push({ domain: x.content?.domain, on_sale: x.on_sale })
+    const all = left.map(o => [o, contacts(by[o])]), full = got.length >= 1000, traders = all.filter(x => x[1].trader)
+    for (const [o, c] of full && traders.length ? traders : all) out[o] = c // the answer was cut by a trader's stock: ask again without the trader
+    left = full && traders.length ? left.filter(o => !out[o]) : []
+  }
+  return out
+}
 /** 0:… address in the form wallets and markets use. */
 export function friendly(raw) {
   const [w, h] = raw.split(':'), b = [0x11, +w & 255, ...h.match(/../g).map(x => parseInt(x, 16))]; let c = 0

@@ -20,3 +20,5 @@ dialog .pic{position:relative;aspect-ratio:1;width:min(100%,52dvh);justify-self:
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 /* an installed app on iOS: dvh leaves an empty strip as high as the status bar */
 @media(display-mode:standalone){html,body{height:100vh}}
+.pickbtn{justify-content:space-between;width:100%;background:var(--bg);font-size:16px}.pickbtn span:first-child{overflow:hidden;text-overflow:ellipsis}#c-list{max-height:44dvh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:0 12px}#c-list [hidden]{display:none}
+.item{display:grid;gap:12px;border-top:1px solid var(--line);padding-top:12px}summary{min-height:44px;display:flex;align-items:center;color:var(--mut);cursor:pointer}details .item{margin-bottom:12px}h2 a{text-decoration:none}
