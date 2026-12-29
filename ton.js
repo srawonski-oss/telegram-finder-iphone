@@ -101,10 +101,13 @@ export async function estimate(g) {
   const solid = rows.filter(r => r.count >= 10).map(r => r.price)
   return { rows, value: solid.length ? Math.max(...solid) : null }
 }
-export async function owner(raw) {
-  const names = (await call('dns/records', { owner: raw, limit: 100 })).records.map(r => r.domain || '')
-  return names.map(n => /^(\w{4,32})\.t\.me$/.exec(n)?.[1]).filter(Boolean)
+const MANY = 10
+/** Usernames a person may really use. TON does not tell which username is switched on in Telegram, so goods and traders' stocks are left out. */
+export function contacts(records) {
+  const all = records.map(r => [/^(\w{4,32})\.t\.me$/.exec(r.domain || '')?.[1], r.on_sale || r.auction]).filter(x => x[0]), trader = all.length > MANY
+  return { names: trader ? [] : all.filter(x => !x[1]).map(x => x[0]), total: all.length, trader }
 }
+export const owner = async raw => contacts((await call('dns/records', { owner: raw, limit: 100 })).records)
 /** 0:… address in the form wallets and markets use. */
 export function friendly(raw) {
   const [w, h] = raw.split(':'), b = [0x11, +w & 255, ...h.match(/../g).map(x => parseInt(x, 16))]; let c = 0
