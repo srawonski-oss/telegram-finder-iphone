@@ -1,0 +1,28 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: -apple-system, 'Inter Variable', system-ui, sans-serif;
+  --color-base: #0d0e10;
+  --color-panel: #15171a;
+  --color-raised: #1f2226;
+  --color-line: #2a2e33;
+  --color-ink: #ededea;
+  --color-dim: #979da5;
+  --color-accent: #8f6bff;
+}
+html, body, #root { height: 100%; overflow: hidden; overscroll-behavior: none; }
+body { background: var(--color-base); color: var(--color-ink); -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+button { cursor: pointer; touch-action: manipulation; }
+button:disabled { cursor: default; opacity: .38; }
+/* below 16px iPhone zooms the page when a field gets focus */
+input, textarea, select { font-size: 16px; color-scheme: dark; }
+input[type='range'] { accent-color: var(--color-accent); height: 28px; }
+input[type='date'], input[type='time'] { -webkit-appearance: none; appearance: none; min-height: 44px; }
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.scroll { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.scroll-hidden { scrollbar-width: none; }
+.scroll-hidden::-webkit-scrollbar { display: none; }
+.row-lazy { content-visibility: auto; contain-intrinsic-size: auto 56px; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+.rise { animation: rise .18s ease-out; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
