@@ -15,8 +15,8 @@ export default defineConfig({
       includeAssets: ['icon-180.png'],
       workbox: { globPatterns: ['**/*.{js,css,html,png,woff2}'], cleanupOutdatedCaches: true },
       manifest: {
-        name: 'Chat Studio',
-        short_name: 'Chat Studio',
+        name: 'Chatter',
+        short_name: 'Chatter',
         description: 'Редактор вымышленных переписок',
         lang: 'ru',
         start_url: './',
@@ -27,7 +27,7 @@ export default defineConfig({
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: 'icon-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
     }),
