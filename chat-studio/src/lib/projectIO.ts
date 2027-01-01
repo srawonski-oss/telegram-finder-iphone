@@ -55,7 +55,7 @@ function cleanMessage(v: unknown): Message | null {
 export function readProject(json: string): { project: Project; assets: Asset[] } {
   let d: unknown
   try { d = JSON.parse(json) } catch { throw Error('Это не файл проекта: JSON не читается.') }
-  if (!isObj(d) || d.app !== 'chat-studio' || !isObj(d.project)) throw Error('Это не файл проекта Chat Studio.')
+  if (!isObj(d) || d.app !== 'chat-studio' || !isObj(d.project)) throw Error('Это не файл проекта Chatter.')
   if (d.version !== 1) throw Error('Файл сделан в более новой версии приложения.')
   const src = d.project, base = emptyProject(), parts = isObj(src.participants) ? src.participants : {}, app = fit(appearance(), src.appearance)
   const wp = isObj(src.appearance) && isObj(src.appearance.wallpaper) ? src.appearance.wallpaper : {}
